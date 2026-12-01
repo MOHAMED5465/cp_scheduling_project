@@ -1,0 +1,47 @@
+[
+    {
+        "nb_frames": 7,
+        "frame_duration": 80,
+        "scene_size": 1024,
+        "id_scene": 0,
+        "arriving_time": 10.200602872748009,
+        "type_of_job": null,
+        "job_id": 0
+    },
+    {
+        "nb_frames": 18,
+        "frame_duration": 80,
+        "scene_size": 20480,
+        "id_scene": 1,
+        "arriving_time": 10.453891263175398,
+        "type_of_job": null,
+        "job_id": 1
+    },
+    {
+        "nb_frames": 8,
+        "frame_duration": 150,
+        "scene_size": 7168,
+        "id_scene": 2,
+        "arriving_time": 13.670131903925054,
+        "type_of_job": null,
+        "job_id": 2
+    },
+    {
+        "nb_frames": 1,
+        "frame_duration": 70,
+        "scene_size": 20480,
+        "id_scene": 3,
+        "arriving_time": 16.195993760626187,
+        "type_of_job": null,
+        "job_id": 3
+    },
+    {
+        "nb_frames": 11,
+        "frame_duration": 100,
+        "scene_size": 4096,
+        "id_scene": 4,
+        "arriving_time": 29.531920488707016,
+        "type_of_job": null,
+        "job_id": 4
+    }
+]
