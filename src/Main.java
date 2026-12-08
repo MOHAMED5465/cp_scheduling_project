@@ -4,19 +4,17 @@ public class Main {
 
     public static void main(String[] args) throws IOException {
 
-        // Load the instance
-        Instance instance = DataLoader.load("data/inst-5J-5N");
+        String instanceName = "inst-5J-5N";
+        String timeLimit = "60s";
 
-        // Display instance data
-        instance.display();
+        Instance instance = DataLoader.load("data/" + instanceName);
 
-        // Test duration calculations
-        System.out.println("\n--- Duration test ---");
+        SchedulingModel scheduling = new SchedulingModel(instance);
 
-        System.out.println("Transfer duration: "
-                + instance.getTransferDuration(0, 0));
-
-        System.out.println("Processing duration: "
-                + instance.getProcessingDuration(0, 0));
+        scheduling.buildModel();
+        scheduling.solve(timeLimit);
+        scheduling.displaySolution();
+        scheduling.saveSolution(instanceName);
+        scheduling.saveHistory(instanceName);
     }
 }

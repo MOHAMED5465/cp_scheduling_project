@@ -6,6 +6,10 @@ import org.chocosolver.solver.variables.IntVar;
 import org.chocosolver.solver.variables.BoolVar;
 import org.chocosolver.solver.variables.Task;
 import org.chocosolver.solver.Solution;
+import java.io.*;
+import java.nio.file.*;
+import java.util.ArrayList;
+import java.util.List;
 public class SchedulingModel {
 
     private final Instance instance;
@@ -16,7 +20,8 @@ public class SchedulingModel {
     private IntVar[][][] S;
     private IntVar[] FT;
     private IntVar objective;
-    private Solution solution;
+    private Solution solution;  
+    private final List<double[]> history = new ArrayList<>();
 
     public SchedulingModel(Instance instance) {
 
@@ -289,17 +294,24 @@ public class SchedulingModel {
         createObjective();
     }
 
-    public void solve() {
+    public void solve(String timeLimit) {
+
         Solver solver = model.getSolver();
+        solver.limitTime(timeLimit);
 
         solution = new Solution(model);
+        history.clear();
 
         while (solver.solve()) {
 
             solution.record();
 
-            System.out.println("Objective: "
-                + objective.getValue() / (double) Instance.ALPHA);
+            double time = solver.getTimeCount();
+            double obj = instance.toSeconds(objective.getValue());
+
+            history.add(new double[]{time, obj});
+
+            System.out.println("Time: " + time + " | Objective: " + obj);
         }
 
         solver.printStatistics();
@@ -313,4 +325,63 @@ public class SchedulingModel {
             System.out.println("No solution found.");
         }
     }
+
+    public void saveSolution(String instanceName) throws IOException {
+        if (solution == null || !solution.exists()) {
+            System.out.println("No solution to save.");
+            return;
+        }
+
+        Files.createDirectories(Path.of("results", instanceName));
+
+        try (PrintWriter writer = new PrintWriter(
+                "results/" + instanceName + "/solution.txt")) {
+
+            writer.println("Instance: " + instanceName);
+            writer.println("Alpha: " + Instance.ALPHA);
+            writer.println("Horizon: " + instance.H);
+            writer.println("Objective: " + solution.getIntVal(objective));
+
+            for (int s = 0; s < instance.nbScenes; s++) {
+
+                writer.println("FT[" + s + "] = "
+                    + solution.getIntVal(FT[s]));
+
+                for (int m = 0; m < instance.nbMachines; m++) {
+
+                    writer.println("Y[" + s + "][" + m + "] = "
+                        + solution.getIntVal(Y[s][m]));
+
+                    writer.println("ST[" + s + "][" + m + "] = "
+                        + solution.getIntVal(ST[s][m]));
+
+                    for (int f = 0; f < instance.nbFrames[s]; f++) {
+
+                        writer.printf("X[%d][%d][%d] = %d%n",
+                            s, f, m, solution.getIntVal(X[s][f][m]));
+
+                        writer.printf("S[%d][%d][%d] = %d%n",
+                            s, f, m, solution.getIntVal(S[s][f][m]));
+                    }
+                }
+            }
+        }
+        System.out.println("Solution saved successfully.");
+    }
+
+    public void saveHistory(String instanceName) throws IOException {
+
+        Files.createDirectories(Path.of("results", instanceName));
+
+        try (PrintWriter writer = new PrintWriter(
+                "results/" + instanceName + "/history.csv")) {
+
+            writer.println("time,objective");
+
+            for (double[] point : history) {
+                writer.println(point[0] + "," + point[1]);
+            }
+        }
+    }
+
 }
