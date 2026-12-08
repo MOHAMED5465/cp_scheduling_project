@@ -10,6 +10,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 public class SchedulingModel {
 
     private final Instance instance;
@@ -327,6 +328,7 @@ public class SchedulingModel {
     }
 
     public void saveSolution(String instanceName) throws IOException {
+
         if (solution == null || !solution.exists()) {
             System.out.println("No solution to save.");
             return;
@@ -335,37 +337,49 @@ public class SchedulingModel {
         Files.createDirectories(Path.of("results", instanceName));
 
         try (PrintWriter writer = new PrintWriter(
-                "results/" + instanceName + "/solution.txt")) {
+                "results/" + instanceName + "/schedule.csv")) {
 
-            writer.println("Instance: " + instanceName);
-            writer.println("Alpha: " + Instance.ALPHA);
-            writer.println("Horizon: " + instance.H);
-            writer.println("Objective: " + solution.getIntVal(objective));
+            writer.println("machine,scene,frame,type,start,end,duration");
 
             for (int s = 0; s < instance.nbScenes; s++) {
-
-                writer.println("FT[" + s + "] = "
-                    + solution.getIntVal(FT[s]));
-
                 for (int m = 0; m < instance.nbMachines; m++) {
 
-                    writer.println("Y[" + s + "][" + m + "] = "
-                        + solution.getIntVal(Y[s][m]));
+                    // Transfers
+                    if (solution.getIntVal(Y[s][m]) == 1) {
 
-                    writer.println("ST[" + s + "][" + m + "] = "
-                        + solution.getIntVal(ST[s][m]));
+                        int start = solution.getIntVal(ST[s][m]);
+                        int duration = instance.transferDuration[s][m];
 
+                        writer.printf(Locale.US,
+                            "%d,%d,,transfer,%.1f,%.1f,%.1f%n",
+                            m, s,
+                            instance.toSeconds(start),
+                            instance.toSeconds(start + duration),
+                            instance.toSeconds(duration)
+                        );
+                    }
+
+                    // Treatments
                     for (int f = 0; f < instance.nbFrames[s]; f++) {
 
-                        writer.printf("X[%d][%d][%d] = %d%n",
-                            s, f, m, solution.getIntVal(X[s][f][m]));
+                        if (solution.getIntVal(X[s][f][m]) == 1) {
 
-                        writer.printf("S[%d][%d][%d] = %d%n",
-                            s, f, m, solution.getIntVal(S[s][f][m]));
+                            int start = solution.getIntVal(S[s][f][m]);
+                            int duration = instance.treatmentFrame[s][m];
+
+                            writer.printf(Locale.US,
+                                "%d,%d,%d,treatment,%.1f,%.1f,%.1f%n",
+                                m, s, f,
+                                instance.toSeconds(start),
+                                instance.toSeconds(start + duration),
+                                instance.toSeconds(duration)
+                            );
+                        }
                     }
                 }
             }
         }
+
         System.out.println("Solution saved successfully.");
     }
 
