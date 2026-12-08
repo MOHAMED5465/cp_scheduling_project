@@ -9,8 +9,12 @@ import org.chocosolver.solver.Solution;
 import java.io.*;
 import java.nio.file.*;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import org.chocosolver.solver.search.strategy.Search;
+import org.chocosolver.solver.search.strategy.selectors.variables.DomOverWDeg;
+import org.chocosolver.solver.search.strategy.selectors.values.IntDomainMax;
 public class SchedulingModel {
 
     private final Instance instance;
@@ -293,6 +297,7 @@ public class SchedulingModel {
         createVariables();
         createConstraints();
         createObjective();
+        configureSearch();
     }
 
     public void solve(String timeLimit) {
@@ -396,6 +401,31 @@ public class SchedulingModel {
                 writer.println(point[0] + "," + point[1]);
             }
         }
+    }
+
+    private void configureSearch() {
+
+        IntVar[] y = Arrays.stream(Y)
+            .flatMap(Arrays::stream).toArray(IntVar[]::new);
+
+        IntVar[] x = Arrays.stream(X)
+            .flatMap(Arrays::stream)
+            .flatMap(Arrays::stream).toArray(IntVar[]::new);
+
+        IntVar[] st = Arrays.stream(ST)
+            .flatMap(Arrays::stream).toArray(IntVar[]::new);
+
+        IntVar[] s = Arrays.stream(S)
+            .flatMap(Arrays::stream)
+            .flatMap(Arrays::stream).toArray(IntVar[]::new);
+
+        model.getSolver().setSearch(
+            Search.domOverWDegSearch(y),
+            Search.intVarSearch(new DomOverWDeg<>(x, 0), new IntDomainMax(), x),
+            Search.domOverWDegSearch(st),
+            Search.domOverWDegSearch(s),
+            Search.domOverWDegSearch(FT)
+        );
     }
 
 }
