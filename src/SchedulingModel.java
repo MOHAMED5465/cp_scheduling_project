@@ -15,6 +15,7 @@ import java.util.Locale;
 import org.chocosolver.solver.search.strategy.Search;
 import org.chocosolver.solver.search.strategy.selectors.variables.DomOverWDeg;
 import org.chocosolver.solver.search.strategy.selectors.values.IntDomainMax;
+import org.chocosolver.solver.search.limits.FailCounter;
 public class SchedulingModel {
 
     private final Instance instance;
@@ -426,6 +427,11 @@ public class SchedulingModel {
             Search.domOverWDegSearch(s),
             Search.domOverWDegSearch(FT)
         );
+        Solver solver = model.getSolver();
+        solver.setLubyRestart(
+            100, new FailCounter(model, 100), 1000
+        );
+        solver.setNoGoodRecordingFromRestarts();
     }
 
 }
