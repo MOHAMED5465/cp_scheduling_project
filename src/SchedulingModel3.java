@@ -340,10 +340,10 @@ public class SchedulingModel3 {
             return;
         }
 
-        Files.createDirectories(Path.of("results", instanceName));
+        Files.createDirectories(Path.of("results3", instanceName));
 
         try (PrintWriter writer = new PrintWriter(
-                "results/" + instanceName + "/schedule.csv")) {
+                "results3/" + instanceName + "/schedule.csv")) {
 
             writer.println("machine,scene,frame,type,start,end,duration");
 
@@ -391,10 +391,10 @@ public class SchedulingModel3 {
 
     public void saveHistory(String instanceName) throws IOException {
 
-        Files.createDirectories(Path.of("results", instanceName));
+        Files.createDirectories(Path.of("results3", instanceName));
 
         try (PrintWriter writer = new PrintWriter(
-                "results/" + instanceName + "/history.csv")) {
+                "results3/" + instanceName + "/history.csv")) {
 
             writer.println("time,objective");
 

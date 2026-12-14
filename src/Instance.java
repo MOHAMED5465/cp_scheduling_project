@@ -3,7 +3,7 @@ import java.util.List;
 
 public class Instance {
 
-    public static final int ALPHA = 10;
+    public static final int ALPHA = 1;
 
     // Original data
     public final List<Machine> machines;
