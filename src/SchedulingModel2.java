@@ -296,10 +296,22 @@ public class SchedulingModel2 {
     }
 
     public void buildModel(String orderName) {
+        buildModel(orderName, "none");
+    }
+
+    public void buildModel(String orderName, boolean useHints) {
+        if (useHints) {
+            buildModel(orderName, "greedy");
+        } else {
+            buildModel(orderName, "none");
+        }
+    }
+
+    public void buildModel(String orderName, String hintMode) {
         createVariables();
         createConstraints();
         createObjective();
-        configureSearch(orderName);
+        configureSearch(orderName, hintMode);
     }
 
     public void solve(String timeLimit) {
@@ -398,7 +410,7 @@ public class SchedulingModel2 {
         }
     }
 
-    private Integer[] naturalOrder() {
+    private Integer[] sceneIndices() {
         Integer[] order = new Integer[instance.nbScenes];
         for (int scene = 0; scene < instance.nbScenes; scene++) {
             order[scene] = scene;
@@ -406,17 +418,128 @@ public class SchedulingModel2 {
         return order;
     }
 
+    private Integer[] orderByArrival() {
+        Integer[] order = sceneIndices();
+        // Use the original arrival times before rounding. Ties keep the input order.
+        Arrays.sort(order, Comparator.comparingDouble(index -> instance.scenes.get(index).arrivingTime));
+        return order;
+    }
+
     private Integer[] orderByFrames() {
-        // Sort scene indices only. Equal frame counts keep their original order.
-        Integer[] order = naturalOrder();
+        Integer[] order = sceneIndices();
         Arrays.sort(order, Comparator.comparingInt(scene -> instance.nbFrames[scene]));
         return order;
     }
 
-    private void configureSearch(String orderName) {
+    private Integer[] orderByWorkload() {
+        Integer[] order = sceneIndices();
+        // Base computation time before machine assignment, excluding transfers.
+        Arrays.sort(order, Comparator.comparingDouble(index -> {
+            Scene scene = instance.scenes.get(index);
+            return scene.nbFrames * scene.frameDuration;
+        }));
+        return order;
+    }
+
+    private void addGreedyHints(Integer[] order) {
+        Solver solver = model.getSolver();
+        // Transfers and computations have separate capacity constraints.
+        long[] transferFree = new long[instance.nbMachines];
+        long[] computeFree = new long[instance.nbMachines];
+
+        for (int scene : order) {
+            int bestMachine = -1;
+            long bestFinish = Long.MAX_VALUE;
+            long bestTransferEnd = 0;
+
+            // Estimate completion if one machine processes all frames of this scene.
+            for (int m = 0; m < instance.nbMachines; m++) {
+                long transferStart = Math.max(instance.arrivingTime[scene], transferFree[m]);
+                long transferEnd = transferStart + instance.transferDuration[scene][m];
+                long computeStart = Math.max(transferEnd, computeFree[m]);
+                long finish = computeStart + (long) instance.nbFrames[scene] * instance.treatmentFrame[scene][m];
+
+                if (finish < bestFinish) {
+                    bestMachine = m;
+                    bestFinish = finish;
+                    bestTransferEnd = transferEnd;
+                }
+            }
+
+            // Suggest Y values only. The solver can still use several machines.
+            for (int m = 0; m < instance.nbMachines; m++) {
+                if (m == bestMachine) {
+                    solver.addHint(Y[scene][m], 1);
+                } else {
+                    solver.addHint(Y[scene][m], 0);
+                }
+            }
+            transferFree[bestMachine] = bestTransferEnd;
+            computeFree[bestMachine] = bestFinish;
+            System.out.println("Hint: scene " + scene + " -> machine " + bestMachine);
+        }
+    }
+
+    private void addFrameGreedyHints(Integer[] order) {
+        Solver solver = model.getSolver();
+        long[] transferFree = new long[instance.nbMachines];
+        long[] computeFree = new long[instance.nbMachines];
+
+        for (int scene : order) {
+            long[] dataReady = new long[instance.nbMachines];
+            int[] frameCount = new int[instance.nbMachines];
+
+            // Estimate one transfer per candidate machine. Nothing is reserved yet.
+            for (int m = 0; m < instance.nbMachines; m++) {
+                long transferStart = Math.max(instance.arrivingTime[scene], transferFree[m]);
+                dataReady[m] = transferStart + instance.transferDuration[scene][m];
+            }
+
+            for (int frame = 0; frame < instance.nbFrames[scene]; frame++) {
+                int bestMachine = -1;
+                long bestFinish = Long.MAX_VALUE;
+
+                // Compare the finish time of just this frame on each machine.
+                for (int m = 0; m < instance.nbMachines; m++) {
+                    long computeStart = Math.max(dataReady[m], computeFree[m]);
+                    long finish = computeStart + instance.treatmentFrame[scene][m];
+                    if (finish < bestFinish) {
+                        bestFinish = finish;
+                        bestMachine = m;
+                    }
+                }
+
+                computeFree[bestMachine] = bestFinish;
+                frameCount[bestMachine]++;
+
+                // Suggest one machine for this frame.
+                for (int m = 0; m < instance.nbMachines; m++) {
+                    if (m == bestMachine) {
+                        solver.addHint(X[scene][frame][m], 1);
+                    } else {
+                        solver.addHint(X[scene][frame][m], 0);
+                    }
+                }
+            }
+
+            // Only machines that received frames need the scene data.
+            for (int m = 0; m < instance.nbMachines; m++) {
+                if (frameCount[m] > 0) {
+                    solver.addHint(Y[scene][m], 1);
+                    transferFree[m] = dataReady[m];
+                } else {
+                    solver.addHint(Y[scene][m], 0);
+                }
+            }
+            System.out.println("Hint: scene " + scene + " -> frames per machine " + Arrays.toString(frameCount));
+        }
+    }
+
+    private void configureSearch(String orderName, String hintMode) {
         Integer[] order = switch (orderName) {
-            case "natural" -> naturalOrder();
+            case "byArrival" -> orderByArrival();
             case "byFrames" -> orderByFrames();
+            case "byWorkload" -> orderByWorkload();
             default -> throw new IllegalArgumentException("Unknown scene order: " + orderName);
         };
         System.out.println("Scene order: " + Arrays.toString(order));
@@ -445,6 +568,12 @@ public class SchedulingModel2 {
             100, new FailCounter(model, 100), 1000
         );
         solver.setNoGoodRecordingFromRestarts();
+        switch (hintMode) {
+            case "none" -> { }
+            case "greedy" -> addGreedyHints(order);
+            case "frameGreedy" -> addFrameGreedyHints(order);
+            default -> throw new IllegalArgumentException("Unknown hint mode: " + hintMode);
+        }
     }
 
 }
