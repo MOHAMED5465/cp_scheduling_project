@@ -3,19 +3,20 @@ import org.chocosolver.solver.Solution;
 import org.chocosolver.solver.Solver;
 import org.chocosolver.solver.variables.BoolVar;
 import org.chocosolver.solver.variables.IntVar;
-import org.chocosolver.solver.variables.BoolVar;
 import org.chocosolver.solver.variables.Task;
-import org.chocosolver.solver.Solution;
 import java.io.*;
 import java.nio.file.*;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import org.chocosolver.solver.search.strategy.Search;
+import org.chocosolver.solver.search.strategy.strategy.AbstractStrategy;
 import org.chocosolver.solver.search.strategy.selectors.variables.DomOverWDeg;
 import org.chocosolver.solver.search.strategy.selectors.values.IntDomainMax;
 import org.chocosolver.solver.search.limits.FailCounter;
+
 public class SchedulingModel2 {
 
     private  Instance instance;
@@ -294,11 +295,11 @@ public class SchedulingModel2 {
         model.setObjective(Model.MINIMIZE, objective);
     }
 
-    public void buildModel() {
+    public void buildModel(String orderName) {
         createVariables();
         createConstraints();
         createObjective();
-        configureSearch();
+        configureSearch(orderName);
     }
 
     public void solve(String timeLimit) {
@@ -333,17 +334,14 @@ public class SchedulingModel2 {
         }
     }
 
-    public void saveSolution(String instanceName) throws IOException {
+    public void saveSolution(Path folder) throws IOException {
 
         if (solution == null || !solution.exists()) {
             System.out.println("No solution to save.");
             return;
         }
 
-        Files.createDirectories(Path.of("results", instanceName));
-
-        try (PrintWriter writer = new PrintWriter(
-                "results/" + instanceName + "/schedule.csv")) {
+        try (PrintWriter writer = new PrintWriter(Files.newBufferedWriter(folder.resolve("schedule.csv")))) {
 
             writer.println("machine,scene,frame,type,start,end,duration");
 
@@ -389,12 +387,8 @@ public class SchedulingModel2 {
         System.out.println("Solution saved successfully.");
     }
 
-    public void saveHistory(String instanceName) throws IOException {
-
-        Files.createDirectories(Path.of("results", instanceName));
-
-        try (PrintWriter writer = new PrintWriter(
-                "results/" + instanceName + "/history.csv")) {
+    public void saveHistory(Path folder) throws IOException {
+        try (PrintWriter writer = new PrintWriter(Files.newBufferedWriter(folder.resolve("history.csv")))) {
 
             writer.println("time,objective");
 
@@ -404,30 +398,49 @@ public class SchedulingModel2 {
         }
     }
 
-    private void configureSearch() {
+    private Integer[] naturalOrder() {
+        Integer[] order = new Integer[instance.nbScenes];
+        for (int scene = 0; scene < instance.nbScenes; scene++) {
+            order[scene] = scene;
+        }
+        return order;
+    }
 
-        IntVar[] y = Arrays.stream(Y)
-            .flatMap(Arrays::stream).toArray(IntVar[]::new);
+    private Integer[] orderByFrames() {
+        // Sort scene indices only. Equal frame counts keep their original order.
+        Integer[] order = naturalOrder();
+        Arrays.sort(order, Comparator.comparingInt(scene -> instance.nbFrames[scene]));
+        return order;
+    }
 
-        IntVar[] x = Arrays.stream(X)
-            .flatMap(Arrays::stream)
-            .flatMap(Arrays::stream).toArray(IntVar[]::new);
+    private void configureSearch(String orderName) {
+        Integer[] order = switch (orderName) {
+            case "natural" -> naturalOrder();
+            case "byFrames" -> orderByFrames();
+            default -> throw new IllegalArgumentException("Unknown scene order: " + orderName);
+        };
+        System.out.println("Scene order: " + Arrays.toString(order));
+        List<AbstractStrategy<?>> strategies = new ArrayList<>();
 
-        IntVar[] st = Arrays.stream(ST)
-            .flatMap(Arrays::stream).toArray(IntVar[]::new);
+        // Keep the same variable and value choices, but group decisions by scene.
+        for (int scene : order) {
+            // Only X and S still have two dimensions here (frame, machine).
+            IntVar[] x = Arrays.stream(X[scene])
+                .flatMap(Arrays::stream).toArray(IntVar[]::new);
+            IntVar[] starts = Arrays.stream(S[scene])
+                .flatMap(Arrays::stream).toArray(IntVar[]::new);
 
-        IntVar[] s = Arrays.stream(S)
-            .flatMap(Arrays::stream)
-            .flatMap(Arrays::stream).toArray(IntVar[]::new);
+            strategies.add(Search.domOverWDegSearch(Y[scene]));
+            strategies.add(Search.intVarSearch(new DomOverWDeg<>(x, 0), new IntDomainMax(), x));
+            strategies.add(Search.domOverWDegSearch(ST[scene]));
+            strategies.add(Search.domOverWDegSearch(starts));
+        }
 
-        model.getSolver().setSearch(
-            Search.domOverWDegSearch(y),
-            Search.intVarSearch(new DomOverWDeg<>(x, 0), new IntDomainMax(), x),
-            Search.domOverWDegSearch(st),
-            Search.domOverWDegSearch(s),
-            Search.domOverWDegSearch(FT)
-        );
+        // Flowtimes follow from the completion times of the assigned frames.
+        strategies.add(Search.domOverWDegSearch(FT));
+
         Solver solver = model.getSolver();
+        solver.setSearch(strategies.toArray(AbstractStrategy<?>[]::new));
         solver.setLubyRestart(
             100, new FailCounter(model, 100), 1000
         );
