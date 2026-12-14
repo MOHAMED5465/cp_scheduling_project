@@ -1,6 +1,6 @@
 import java.io.IOException;
 
-public class Main {
+public class Main1 {
 
     public static void main(String[] args) throws IOException {
 
@@ -9,7 +9,7 @@ public class Main {
 
         Instance instance = DataLoader.load("data/" + instanceName);
 
-        SchedulingModel scheduling = new SchedulingModel(instance);
+        SchedulingModel1 scheduling = new SchedulingModel1(instance);
 
         scheduling.buildModel();
         scheduling.solve(timeLimit);

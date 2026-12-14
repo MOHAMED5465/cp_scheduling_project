@@ -16,10 +16,10 @@ import org.chocosolver.solver.search.strategy.Search;
 import org.chocosolver.solver.search.strategy.selectors.variables.DomOverWDeg;
 import org.chocosolver.solver.search.strategy.selectors.values.IntDomainMax;
 import org.chocosolver.solver.search.limits.FailCounter;
-public class SchedulingModel {
+public class SchedulingModel1 {
 
-    private final Instance instance;
-    private final Model model;
+    private  Instance instance;
+    private Model model ;
     private BoolVar[][][] X;
     private BoolVar[][] Y;
     private IntVar[][] ST;
@@ -29,7 +29,7 @@ public class SchedulingModel {
     private Solution solution;  
     private final List<double[]> history = new ArrayList<>();
 
-    public SchedulingModel(Instance instance) {
+    public SchedulingModel1(Instance instance) {
 
         this.instance = instance;
         this.model = new Model("Scene Scheduling");
