@@ -1,7 +1,7 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 
-instance_name = "inst-5J-5N"
+instance_name = "inst-20J-50N"
 path = f"results1/{instance_name}" # 
 
 df = pd.read_csv(f"{path}/history.csv")
