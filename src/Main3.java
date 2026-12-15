@@ -8,7 +8,7 @@ public class Main3 {
 
         String instanceName = "inst-20J-50N";
 
-        String timeLimit = "120s";
+        String timeLimit = "600s";
 
         SchedulingModel3.HintStrategy hint = SchedulingModel3.HintStrategy.FCFS_ECT;
 

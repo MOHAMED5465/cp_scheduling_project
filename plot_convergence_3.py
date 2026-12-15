@@ -6,7 +6,7 @@ import pandas as pd
 
 instance_name = "inst-20J-50N"
 
-time_limit = 120
+time_limit = 600
 
 root = f"results3/{instance_name}"
 
