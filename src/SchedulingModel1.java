@@ -15,7 +15,10 @@ import java.util.Locale;
 import org.chocosolver.solver.search.strategy.Search;
 import org.chocosolver.solver.search.strategy.selectors.variables.DomOverWDeg;
 import org.chocosolver.solver.search.strategy.selectors.values.IntDomainMax;
+import org.chocosolver.solver.search.strategy.selectors.values.IntDomainMin;
+import org.chocosolver.solver.search.strategy.selectors.values.IntDomainRandom;
 import org.chocosolver.solver.search.limits.FailCounter;
+import org.chocosolver.solver.search.strategy.selectors.variables.Random;
 public class SchedulingModel1 {
 
     private  Instance instance;
@@ -299,6 +302,7 @@ public class SchedulingModel1 {
         createConstraints();
         createObjective();
         configureSearch();
+        configureWarmStart();
     }
 
     public void solve(String timeLimit) {
@@ -420,18 +424,106 @@ public class SchedulingModel1 {
             .flatMap(Arrays::stream)
             .flatMap(Arrays::stream).toArray(IntVar[]::new);
 
-        model.getSolver().setSearch(
-            Search.domOverWDegSearch(y),
-            Search.intVarSearch(new DomOverWDeg<>(x, 0), new IntDomainMax(), x),
+        Solver solver = model.getSolver();
+
+        solver.setSearch(
+            Search.intVarSearch(
+                new DomOverWDeg<>(y, 0),
+                v -> selectValue(v, 0),
+                y
+            ),
+            Search.intVarSearch(
+                new DomOverWDeg<>(x, 0),
+                v -> selectValue(v, 1),
+                x
+            ),
             Search.domOverWDegSearch(st),
             Search.domOverWDegSearch(s),
             Search.domOverWDegSearch(FT)
         );
-        Solver solver = model.getSolver();
+
         solver.setLubyRestart(
-            100, new FailCounter(model, 100), 1000
+            100, new FailCounter(model, 100), 10000
         );
+
         solver.setNoGoodRecordingFromRestarts();
+    }
+
+    private void configureWarmStart() {
+
+        int nbScenes = instance.nbScenes;
+        int nbMachines = instance.nbMachines;
+
+        // Current processing load of each machine
+        int[] load = new int[nbMachines];
+
+        // Suggested transfers and frame assignments
+        int[][] greedyY = new int[nbScenes][nbMachines];
+        int[][][] greedyX = new int[nbScenes][][];
+
+        for (int s = 0; s < nbScenes; s++) {
+
+            greedyX[s] = new int[instance.nbFrames[s]][nbMachines];
+
+            for (int f = 0; f < instance.nbFrames[s]; f++) {
+
+                int bestMachine = 0;
+                int bestScore = Integer.MAX_VALUE;
+
+                // Evaluate each machine
+                for (int m = 0; m < nbMachines; m++) {
+
+                    int score = load[m]
+                        + instance.treatmentFrame[s][m]
+                        + (1 - greedyY[s][m])
+                        * instance.transferDuration[s][m];
+
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestMachine = m;
+                    }
+                }
+
+                // Assign the frame and activate the transfer
+                greedyX[s][f][bestMachine] = 1;
+                greedyY[s][bestMachine] = 1;
+
+                // Update machine load
+                load[bestMachine] += instance.treatmentFrame[s][bestMachine];
+            }
+        }
+
+        // Add hints to the solver
+        Solver solver = model.getSolver();
+
+        for (int s = 0; s < nbScenes; s++) {
+            for (int m = 0; m < nbMachines; m++) {
+
+                solver.addHint(Y[s][m], greedyY[s][m]);
+
+                for (int f = 0; f < instance.nbFrames[s]; f++) {
+                    solver.addHint(X[s][f][m], greedyX[s][f][m]);
+                }
+            }
+        }
+    }
+
+    private int selectValue(IntVar var, int defaultValue) {
+
+        // Prefer the value from the best known solution
+        if (solution != null && solution.exists()) {
+
+            int bestValue = solution.getIntVal(var);
+
+            if (var.contains(bestValue)) {
+                return bestValue;
+            }
+        }
+
+        // Default value selection
+        return var.contains(defaultValue)
+            ? defaultValue
+            : var.getLB();
     }
 
 }
