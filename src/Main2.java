@@ -8,7 +8,7 @@ public class Main2 {
 
         // The third argument selects the hint. Omit it for the baseline.
         if (args.length == 0) {
-            args = new String[]{"inst-5J-5N", "byFrames", "frameGreedy"};
+            args = new String[]{"inst-20J-50N", "byWorkload","frameGreedy"};
         }
         String instanceName = args[0];
         String orderName = "byArrival";

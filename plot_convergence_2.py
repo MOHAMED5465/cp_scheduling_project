@@ -10,7 +10,7 @@ parser.add_argument("--until", type=float, help="Extend the best known value to 
 args = parser.parse_args()
 path = args.folder
 if path is None:
-    root = Path(__file__).resolve().parent / "results2" / "inst-5J-5N"
+    root = Path(__file__).resolve().parent / "results2" / "inst-10J-20N"
     histories = list(root.glob("alpha-1/by*/history.csv"))
     if not histories:
         parser.error("Run Main2 first or specify a results folder.")
