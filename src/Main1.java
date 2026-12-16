@@ -4,8 +4,8 @@ public class Main1 {
 
     public static void main(String[] args) throws IOException {
 
-        String instanceName = "inst-5J-5N";
-        String timeLimit = "120s";
+        String instanceName = "inst-20J-50N";
+        String timeLimit = "600s";
 
         Instance instance = DataLoader.load("data/" + instanceName);
 
